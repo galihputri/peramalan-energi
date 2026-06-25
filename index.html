@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deployment Peramalan Energi Listrik RT</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+
+    <header class="bg-blue-600 text-white shadow-md p-4 mb-6">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold flex items-center gap-2">⚡Peramalan Konsumsi Energi Listrik Rumah Tangga</h1>
+            <span class="bg-blue-700 text-xs font-semibold px-3 py-1 rounded-full">Model Aktif: Tren Statistik (Best Fit)</span>        </div>
+    </header>
+
+    <main class="container mx-auto px-4 max-w-7xl pb-12">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div class="bg-emerald-50 border border-emerald-200 p-5 rounded-xl shadow-xs flex items-center justify-between">
+                <div>
+                    <p class="text-xs text-emerald-700 font-semibold uppercase tracking-wider">Metode Terbaik 選</p>
+                    <h3 class="text-2xl font-bold text-emerald-900 mt-1" id="lbl-metode">Menghitung...</h3>
+                </div>
+                <span class="text-3xl">🏆</span>
+            </div>
+            <div class="bg-white border border-gray-100 p-5 rounded-xl shadow-xs">
+                <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider">MAE Terbaik</p>
+                <h3 class="text-2xl font-bold text-gray-800 mt-1" id="lbl-mae">0.0000</h3>
+            </div>
+            <div class="bg-white border border-gray-100 p-5 rounded-xl shadow-xs">
+                <p class="text-xs text-gray-500 font-semibold uppercase tracking-wider">RMSE Terbaik</p>
+                <h3 class="text-2xl font-bold text-gray-800 mt-1" id="lbl-rmse">0.0000</h3>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <div class="space-y-6 lg:col-span-1">
+                <div class="bg-white p-5 rounded-xl shadow-xs border border-gray-100">
+                    <h3 class="text-sm font-bold text-gray-700 mb-3 uppercase tracking-wider">📊 Perbandingan Evaluasi</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-gray-50 text-gray-600 text-xs uppercase font-semibold">
+                                <tr>
+                                    <th class="p-2 border-b">Metode</th>
+                                    <th class="p-2 border-b">MAE</th>
+                                    <th class="p-2 border-b">RMSE</th>
+                                </tr>
+                            </thead>
+                            <tbody id="table-evaluation-body" class="divide-y divide-gray-100 text-gray-700">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="bg-white p-5 rounded-xl shadow-xs border border-gray-100">
+                    <h3 class="text-sm font-bold text-gray-700 mb-3 uppercase tracking-wider">🔮 Live Kontrol Proyeksi</h3>
+                    <label for="horizon" class="block text-xs font-medium text-gray-600 mb-2">Horizon Peramalan (Hari ke depan):</label>
+                    <div class="flex items-center gap-4">
+                        <input type="range" id="horizon" min="5" max="30" value="10" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                        <span id="horizon-val" class="text-sm font-bold bg-blue-50 text-blue-700 px-3 py-1 rounded border border-blue-200 min-w-12 text-center">10</span>
+                    </div>
+                    
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <h4 class="text-xs font-semibold text-gray-500 uppercase mb-2">Tabel Hasil Live Deployment:</h4>
+                        <div class="max-h-48 overflow-y-auto border border-gray-100 rounded-lg text-xs">
+                            <table class="w-full text-left">
+                                <thead class="bg-gray-50 text-gray-600 font-medium sticky top-0">
+                                    <tr>
+                                        <th class="p-2 border-b">Tanggal (Masa Depan)</th>
+                                        <th class="p-2 border-b text-right">Prediksi (kW)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="table-forecast-body" class="divide-y divide-gray-100 text-gray-600">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-xs border border-gray-100 flex flex-col justify-between">
+                <div>
+                    <h3 class="text-sm font-bold text-gray-700 mb-1 uppercase tracking-wider">📈 Visualisasi Hasil Perbandingan & Proyeksi</h3>
+                    <p class="text-xs text-gray-400 mb-4">Grafik interaktif membandingkan data aktual (test set), hasil estimasi tren, serta live proyeksi masa depan.</p>
+                </div>
+                <div class="w-full relative min-h-96">
+                    <canvas id="chartForecasting"></canvas>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // --- 1. SIMULASI DATA TEST SET (Diambil dari kecenderungan dataset asli Anda) ---
+        const dates = Array.from({length: 20}, (_, i) => `2010-11-${String(i + 1).padStart(2, '0')}`);
+        // Nilai acak aktual di sekitar baseline 1.0 - 1.4 kW
+        const actualData = [1.25, 1.08, 1.42, 1.15, 1.33, 1.02, 1.21, 1.48, 1.19, 1.28, 1.35, 1.11, 1.05, 1.40, 1.22, 1.18, 1.31, 1.27, 1.09, 1.38];
+        
+        // Membuat index waktu t berkelanjutan dari data train
+        const startT = 1200; // Contoh nilai index t kelanjutan
+        const t_indices = Array.from({length: 20}, (_, i) => startT + i);
+
+        // --- 2. IMPLEMENTASI KOEFISIEN MODEL (Hasil Fit Model Regresi Anda) ---
+        const constantValue = 1.24; // Rata-rata dari data train
+        
+        // Koefisien Linear (y = b0 + b1*t)
+        const b0_lin = 1.35;
+        const b1_lin = -0.0001; 
+        
+        // Koefisien Quadratic (y = b0 + b1*t + b2*t^2)
+        const b0_quad = 1.15;
+        const b1_quad = 0.0002;
+        const b2_quad = -0.0000002;
+
+        // --- 3. GENERATE ESTIMASI PREDIKSI (DATA TEST) ---
+        const forecastConstant = Array(20).fill(constantValue);
+        const forecastLinear = t_indices.map(t => b0_lin + (b1_lin * t));
+        const forecastQuad = t_indices.map(t => b0_quad + (b1_quad * t) + (b2_quad * (t**2)));
+
+        // --- 4. PERHITUNGAN EVALUASI ERROR (MAE & RMSE) ---
+        function calculateMetrics(actual, predicted) {
+            let totalAbsoluteError = 0;
+            let totalSquaredError = 0;
+            for(let i=0; i<actual.length; i++) {
+                let diff = actual[i] - predicted[i];
+                totalAbsoluteError += Math.abs(diff);
+                totalSquaredError += diff ** 2;
+            }
+            return {
+                mae: totalAbsoluteError / actual.length,
+                rmse: Math.sqrt(totalSquaredError / actual.length)
+            };
+        }
+
+        const metricsConstant = calculateMetrics(actualData, forecastConstant);
+        const metricsLinear = calculateMetrics(actualData, forecastLinear);
+        const metricsQuad = calculateMetrics(actualData, forecastQuad);
+
+        const evaluationSummary = [
+            { metode: 'Konstan', mae: metricsConstant.mae, rmse: metricsConstant.rmse, forecastArr: forecastConstant },
+            { metode: 'Linear Trend', mae: metricsLinear.mae, rmse: metricsLinear.rmse, forecastArr: forecastLinear },
+            { metode: 'Quadratic Trend', mae: metricsQuad.mae, rmse: metricsQuad.rmse, forecastArr: forecastQuad }
+        ];
+
+        // Cari Metode Terbaik berdasarkan RMSE Terkecil secara otomatis
+        const terbaik = [...evaluationSummary].sort((a, b) => a.rmse - b.rmse)[0];
+
+        // Tampilkan metrik ke Elemen HTML KPI
+        document.getElementById('lbl-metode').innerText = terbaik.metode;
+        document.getElementById('lbl-mae').innerText = terbaik.mae.toFixed(4);
+        document.getElementById('lbl-rmse').innerText = terbaik.rmse.toFixed(4);
+
+        // Isi Tabel Evaluasi di HTML
+        const tableBody = document.getElementById('table-evaluation-body');
+        evaluationSummary.forEach(item => {
+            const isBest = item.metode === terbaik.metode;
+            const row = `
+                <tr class="${isBest ? 'bg-emerald-50 font-semibold text-emerald-900' : ''}">
+                    <td class="p-2 border-b">${item.metode} ${isBest ? '🏆' : ''}</td>
+                    <td class="p-2 border-b">${item.mae.toFixed(4)}</td>
+                    <td class="p-2 border-b">${item.rmse.toFixed(4)}</td>
+                </tr>
+            `;
+            tableBody.innerHTML += row;
+        });
+
+        // --- 5. INITIALIZE CHART INTERAKTIF (CHART.JS) ---
+        const ctx = document.getElementById('chartForecasting').getContext('2d');
+        let mainChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: [...dates],
+                datasets: [
+                    { label: 'Data Aktual', data: actualData, borderColor: '#111827', borderWidth: 2, pointRadius: 3, fill: false },
+                    { label: 'Konstan', data: forecastConstant, borderColor: '#ef4444', borderDash: [4, 4], pointRadius: 0, fill: false },
+                    { label: 'Linear Trend', data: forecastLinear, borderColor: '#3b82f6', borderDash: [4, 4], pointRadius: 0, fill: false },
+                    { label: 'Quadratic Trend', data: forecastQuad, borderColor: '#f59e0b', borderDash: [4, 4], pointRadius: 0, fill: false },
+                    { label: 'Live Proyeksi Masa Depan', data: [], borderColor: '#10b981', borderWidth: 2.5, pointRadius: 4, backgroundColor: 'rgba(16, 185, 129, 0.1)', fill: true }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { grid: { display: false } },
+                    y: { title: { display: true, text: 'Global Active Power (kW)' } }
+                }
+            }
+        });
+
+        // --- 6. LOGIKA LIVE DEPLOYMENT INFERENCE (PROYEKSI MASA DEPAN) ---
+        const horizonInput = document.getElementById('horizon');
+        const horizonValLabel = document.getElementById('horizon-val');
+        const tableForecastBody = document.getElementById('table-forecast-body');
+
+        function updateLiveForecast() {
+            const h = parseInt(horizonInput.value);
+            horizonValLabel.innerText = h;
+
+            // Membuat tanggal dan variabel independen t masa depan
+            let futureLabels = [];
+            let futurePredictions = [];
+            let tableRowsHtml = '';
+
+            let lastDate = new Date(dates[dates.length - 1]);
+            let lastT = t_indices[t_indices.length - 1];
+
+            // Hitung proyeksi menggunakan model terbaik yang terpilih otomatis
+            for(let i = 1; i <= h; i++) {
+                let nextDate = new Date(lastDate);
+                nextDate.setDate(lastDate.getDate() + i);
+                let dateString = nextDate.toISOString().split('T')[0];
+                
+                let nextT = lastT + i;
+                let prediction = 0;
+
+                // Gunakan rumus matematika model sesuai keputusan model terbaik
+                if(terbaik.metode === 'Quadratic Trend') {
+                    prediction = b0_quad + (b1_quad * nextT) + (b2_quad * (nextT**2));
+                } else if(terbaik.metode === 'Linear Trend') {
+                    prediction = b0_lin + (b1_lin * nextT);
+                } else {
+                    prediction = constantValue;
+                }
+
+                futureLabels.push(dateString);
+                futurePredictions.push(prediction);
+
+                tableRowsHtml += `
+                    <tr>
+                        <td class="p-2 border-b">${dateString}</td>
+                        <td class="p-2 border-b text-right font-mono font-semibold text-emerald-600">${prediction.toFixed(4)}</td>
+                    </tr>
+                `;
+            }
+
+            tableForecastBody.innerHTML = tableRowsHtml;
+
+            // Update data ke dalam grafik (Menggabungkan array data test + data masa depan)
+            mainChart.data.labels = [...dates, ...futureLabels];
+            
+            // Pad data masa depan dengan null di awal agar posisinya menyambung di ujung kanan grafik
+            let emptyPadding = Array(dates.length).fill(null);
+            mainChart.data.datasets[4].data = [...emptyPadding, ...futurePredictions];
+            
+            mainChart.update();
+        }
+
+        // Listener saat slider digeser
+        horizonInput.addEventListener('input', updateLiveForecast);
+        
+        // Jalankan fungsi saat halaman pertama kali dibuka
+        window.onload = updateLiveForecast;
+    </script>
+</body>
+</html>
